@@ -12,6 +12,16 @@ const assert=require('node:assert/strict')
   const click=name=>page.locator('[data-act="'+name+'"]').click()
   await page.goto(process.env.URL || 'http://127.0.0.1:3000')
   await page.waitForSelector('.service')
+  for(const width of [360,390,720]){
+   await page.setViewportSize({width,height:844})
+   const offsets=await page.locator('.service').evaluateAll(rows=>rows.map(row=>{
+    const [departure,arrival]=row.querySelectorAll('.time')
+    return Math.abs(departure.getBoundingClientRect().top-arrival.getBoundingClientRect().top)
+   }))
+   assert.ok(offsets.length && offsets.every(offset=>offset<1),`Misaligned times at ${width}px: ${offsets}`)
+  }
+  await page.setViewportSize({width:390,height:844})
+  if(process.env.MOBILE_SCREENSHOT)await page.screenshot({path:process.env.MOBILE_SCREENSHOT})
   const origin=await page.locator('.station').first().innerText()
   await click('swap')
   assert.notEqual(origin,await page.locator('.station').first().innerText())
