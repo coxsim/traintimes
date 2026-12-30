@@ -80,7 +80,7 @@ class Firestore(project:String):Store {
     }
 }
 data class Snapshot(val value:JsonObject,val stamp:Stamp)
-class Unavailable:Exception()
+class Unavailable(cause:Throwable?=null):Exception(cause)
 class RailCache(private val store:Store,private val clock:()->Long=::time) {
     private val locks=Array(64){Mutex()}
     suspend fun fallback(key:String):Snapshot? {
@@ -94,13 +94,14 @@ class RailCache(private val store:Store,private val clock:()->Long=::time) {
                 return@withLock Snapshot(entry.data.obj(),Stamp(entry.at,cached=true,ttl=ttl))
             val data=try { fetch() } catch(e:Exception) {
                 if(e is CancellationException) throw e
-                println("rail_fetch_failed type=${e.javaClass.simpleName}")
-                if(entry==null || clock()-entry.at>=DAY) throw Unavailable()
+                val reason=(e as? RailFailure)?.let { " status=${it.status} reason=${it.reason}" }.orEmpty()
+                println("rail_fetch_failed endpoint=${key.substringBefore('{')} type=${e.javaClass.simpleName}$reason")
+                if(entry==null || clock()-entry.at>=DAY) throw Unavailable(e)
                 return@withLock Snapshot(entry.data.obj(),Stamp(entry.at,clock(),true,ttl=ttl))
             }
             val at=clock()
             store.write(key,Entry(data.toString(),at))
-            println("rail_refresh")
+            println("rail_refresh endpoint=${key.substringBefore('{')}")
             Snapshot(data,Stamp(at,ttl=ttl))
         }
 }

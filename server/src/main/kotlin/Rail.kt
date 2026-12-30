@@ -27,7 +27,7 @@ fun JsonObject.call(stop:Station=child("location").station()):Call {
 fun JsonObject.operator()=child("scheduleMetadata").child("operator").str("name").orEmpty()
 fun JsonObject.identity()=child("scheduleMetadata").str("uniqueIdentity")!!
 fun JsonObject.reason()=rows("reasons").joinToString(" · "){ it.str("longText") ?: it.str("shortText").orEmpty() }
-fun List<Stamp>.combined()=Stamp(minOf { it.at },mapNotNull{it.failed}.maxOrNull(),any{it.cached})
+fun List<Stamp>.combined()=Stamp(minOf { it.at },mapNotNull{it.failed}.maxOrNull(),any{it.cached},ttl=minOf { it.ttl })
 
 fun window(code:String,other:String?,arrival:Boolean,bucket:Long):Map<String,String> {
     val params=mutableMapOf("code" to code,"timeFrom" to Instant.ofEpochMilli(bucket-60*MIN).toString(),
@@ -36,33 +36,59 @@ fun window(code:String,other:String?,arrival:Boolean,bucket:Long):Map<String,Str
     return params
 }
 
-class Rtt(private val cache:RailCache) {
+// Log only fixed labels and status codes. RTT response bodies may contain credentials.
+class RailFailure(val status:Int,val reason:String):Exception()
+
+// RTT also sends HTTP 200 with query metadata but no services field for an empty board.
+fun locationResponse(status:Int,body:String):JsonObject {
+    val data=if(status==204) JsonObject(emptyMap()) else body.obj()
+    if(data["services"] is JsonArray) return data
+    if(status==204 || (status==200 && "services" !in data && data["query"] is JsonObject &&
+            data["systemStatus"] is JsonObject && "error" !in data && "errors" !in data)){
+        println("rail_empty endpoint=gb-nr/location status=$status")
+        return JsonObject(data + ("services" to JsonArray(emptyList())))
+    }
+    throw RailFailure(status,"invalid_services")
+}
+
+class Rtt(private val cache:RailCache, private val base:String="https://data.rtt.io",
+          private val key:String=env("RTT_TOKEN"),private val refresh:Boolean=env("RTT_REFRESH")=="true") {
     private val auth=Mutex()
-    private var token=env("RTT_TOKEN")
+    @Volatile private var locationTtl=REFRESH
+    private var token=key
     private var until=0L
     @Volatile private var retry=0L
     private suspend fun credential()=auth.withLock {
-        if(env("RTT_REFRESH")=="true" && until<time()+MIN) {
-            val data=http.get("https://data.rtt.io/api/get_access_token"){ bearerAuth(env("RTT_TOKEN")) }.bodyAsText().obj()
-            token=data.str("token")!!
-            until=data.str("validUntil")!!.millis()
+        if(refresh && until<time()+MIN) {
+            val response=http.get("$base/api/get_access_token"){ bearerAuth(key) }
+            val status=response.status.value
+            if(!response.status.isSuccess()) throw RailFailure(status,"token_exchange")
+            val data=response.bodyAsText().obj()
+            token=data.str("token") ?: throw RailFailure(status,"missing_token")
+            until=data.str("validUntil")?.millis() ?: throw RailFailure(status,"missing_expiry")
         }
         token
     }
     private suspend fun query(path:String,params:Map<String,String>,field:String,ttl:Long=REFRESH):Snapshot {
         val result=cache.get(path+params.toString(),ttl){
-            check(time()>=retry)
-            val response=http.get("https://data.rtt.io/$path") {
+            if(time()<retry) throw RailFailure(429,"local_cooldown")
+            val response=http.get("$base/$path") {
                 bearerAuth(credential())
                 params.forEach { (k,v)->parameter(k,v) }
             }
-            if(response.status.value==429 || response.headers.entries().any {
+            val status=response.status.value
+            // A direct board can require three lookups. Leave quota for other requests.
+            response.headers["X-RateLimit-Limit-Hour"]?.toLongOrNull()?.takeIf { it>0 }?.let { hourly ->
+                locationTtl=(4*60*MIN/hourly).coerceIn(REFRESH,5*MIN)
+            }
+            if(status==429 || response.headers.entries().any {
                     it.key.startsWith("X-RateLimit-Remaining-",true) && it.value.contains("0")
                 }) retry=time()+(response.headers["Retry-After"]?.toLongOrNull() ?: 60)*1000
-            check(response.status.isSuccess())
-            if(response.status.value==204 && field=="services") buildJsonObject { putJsonArray(field){} }
+            if(!response.status.isSuccess()) throw RailFailure(status,"http")
+            if(field=="services") locationResponse(status,response.bodyAsText())
             else response.bodyAsText().obj().also {
-                check(if(field=="service") it[field] is JsonObject else it[field] is JsonArray)
+                val valid=if(field=="service") it[field] is JsonObject else it[field] is JsonArray
+                if(!valid) throw RailFailure(status,"invalid_$field")
             }
         }
         return if(result.value.child("systemStatus").values.any { it.jsonPrimitive.content!="OK" })
@@ -89,7 +115,7 @@ class Rtt(private val cache:RailCache) {
     // Fixed overlapping windows let a later refresh reuse earlier results across an hour boundary.
     suspend fun line(code:String,other:String?,arrival:Boolean,hour:Long):Snapshot {
         return try {
-            query("gb-nr/location",window(code,other,arrival,hour),"services")
+            query("gb-nr/location",window(code,other,arrival,hour),"services",locationTtl)
         } catch(e:Unavailable) {
             // Older overlapping buckets are read-only. Never bill another API call to find a fallback.
             for(hours in 1..3) {
@@ -103,7 +129,7 @@ class Rtt(private val cache:RailCache) {
 }
 
 data class Batch(val legs:List<Leg>,val stamp:Stamp,val partial:Boolean=false,val coveredUntil:Long=Long.MAX_VALUE)
-fun pair(deps:Snapshot,arrs:Snapshot?,from:String,to:String?):Batch {
+fun pair(deps:Snapshot,arrs:Snapshot?,from:String,to:String?,filtered:Boolean=true):Batch {
     val origin=deps.value.child("query").child("location").station().copy(code=from)
     val dest=arrs?.value?.child("query")?.child("location")?.station()?.copy(code=to!!)
     val matches=arrs?.value?.rows("services")?.associateBy { it.identity() }
@@ -118,7 +144,12 @@ fun pair(deps:Snapshot,arrs:Snapshot?,from:String,to:String?):Batch {
         val id=row.identity()
         val end=if(dest==null) row.rows("destination").firstOrNull().let { Call(it?.child("location")?.station() ?: Station("","Unknown"),it?.child("temporalData")?.str("scheduleAdvertised")?.millis()) }
             else matches?.get(id)?.call(dest)
-        if(end==null || dest!=null && end.arrival==null) { partial=true; return@mapNotNull null }
+        if(end==null || dest!=null && end.arrival==null) {
+            if(filtered) partial=true
+            return@mapNotNull null
+        }
+        if(dest!=null && (end.arrival!!<=start.departure!! ||
+            matches?.get(id)?.child("temporalData")?.str("scheduledCallType")=="ADVERTISED_PICK_UP")) return@mapNotNull null
         Leg(id,row.operator(),listOf(start,end),stamp,row.reason())
     }
     return Batch(legs,stamp,partial,deps.value.child("query").str("timeTo")?.millis() ?: Long.MAX_VALUE)

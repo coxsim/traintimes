@@ -32,6 +32,21 @@ class Boards(val rail:Rtt?) {
         val hour=start/(60*MIN)*(60*MIN)
         val deps=rail.line(from,to,false,hour)
         if(to==null) return pair(deps,null,from,null)
+        if(deps.value.rows("services").isEmpty()) {
+            // A destination filter can be empty even when the station is busy.
+            // Only show through trains verified by both boards, in the right order.
+            val empty=pair(deps,null,from,null)
+            return try {
+                val all=rail.line(from,null,false,hour)
+                if(all.value.rows("services").isEmpty()) return pair(all,null,from,null)
+                val ends=rail.line(to,null,true,hour)
+                val result=pair(all,ends,from,to,filtered=false)
+                println("rail_crosscheck matched=${result.legs.size}")
+                result
+            } catch(e:Unavailable) {
+                empty.copy(partial=true)
+            }
+        }
         val arrivals=try { rail.line(to,from,true,hour) } catch(e:Unavailable) { null }
         val result=arrivals?.let { pair(deps,it,from,to) }
         if(result!=null && !result.partial) return result
