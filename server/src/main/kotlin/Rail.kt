@@ -80,6 +80,17 @@ fun locationResponse(status:Int,body:String):JsonObject {
     throw RailFailure(status,"invalid_services")
 }
 
+// The board ID includes the namespace. The gb-nr endpoint already specifies it.
+// Keep the origin date even when a later stop is on the next calendar day.
+private val gbServiceId=Regex("""(?:gb-nr:)?([A-Za-z0-9._-]+):(\d{4}-\d{2}-\d{2})""")
+internal fun serviceParams(id:String):Map<String,String> {
+    val match=gbServiceId.matchEntire(id) ?: return mapOf("uniqueIdentity" to id)
+    val (identity,date)=match.destructured
+    return mapOf("identity" to identity,"departureDate" to date)
+}
+
+private fun serviceCacheKey(id:String)="gb-nr/service"+mapOf("uniqueIdentity" to id)
+
 class Rtt(private val cache:RailCache, private val base:String="https://data.rtt.io",
           private val key:String=env("RTT_TOKEN"),private val refresh:Boolean=env("RTT_REFRESH")=="true") {
     private val auth=Mutex()
@@ -98,8 +109,9 @@ class Rtt(private val cache:RailCache, private val base:String="https://data.rtt
         }
         token
     }
-    private suspend fun query(path:String,params:Map<String,String>,field:String,ttl:Long=REFRESH):Snapshot {
-        val result=cache.get(path+params.toString(),ttl){
+    private suspend fun query(path:String,params:Map<String,String>,field:String,ttl:Long=REFRESH,
+                              cacheKey:String=path+params.toString()):Snapshot {
+        val result=cache.get(cacheKey,ttl){
             if(time()<retry) throw RailFailure(429,"local_cooldown")
             val response=http.get("$base/$path") {
                 bearerAuth(credential())
@@ -129,11 +141,11 @@ class Rtt(private val cache:RailCache, private val base:String="https://data.rtt
             .map { it.station() }.filter { it.code.matches(codePattern) }.distinctBy { it.code },s.stamp)
     }
     suspend fun cachedService(id:String):Leg? {
-        val s=cache.fallback("gb-nr/service"+mapOf("uniqueIdentity" to id)) ?: return null
+        val s=cache.fallback(serviceCacheKey(id)) ?: return null
         return parseService(id,s)
     }
     suspend fun detail(id:String):Leg {
-        val s=query("gb-nr/service",mapOf("uniqueIdentity" to id),"service")
+        val s=query("gb-nr/service",serviceParams(id),"service",cacheKey=serviceCacheKey(id))
         return parseService(id,s)
     }
     private fun parseService(id:String,s:Snapshot):Leg {
