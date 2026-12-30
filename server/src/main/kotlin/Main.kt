@@ -8,6 +8,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.serialization.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 
 val json=Json { encodeDefaults=true; ignoreUnknownKeys=true }
@@ -48,11 +49,11 @@ fun main() {
             route("/api/{action}/{id?}") {
                 handle {
                     call.response.header("Cache-Control","private, no-store")
+                    val action=call.parameters["action"]
                     try {
                         val uid=if(demo) "demo" else call.account() ?: return@handle call.respond(HttpStatusCode.Forbidden)
                         val p=call.request.queryParameters
                         fun station(key:String)=p[key]?.also { require(it.matches(codePattern)) }
-                        val action=call.parameters["action"]
                         if(call.request.httpMethod==HttpMethod.Put && action=="preferences") {
                             val prefs=json.decodeFromString<Prefs>(call.receiveText())
                             require(prefs.valid())
@@ -90,9 +91,14 @@ fun main() {
                             }
                             else->call.respond(HttpStatusCode.NotFound)
                         }
-                    } catch(e:IllegalArgumentException) { call.respond(HttpStatusCode.BadRequest) }
+                    } catch(e:CancellationException) { throw e }
+                    catch(e:IllegalArgumentException) { call.respond(HttpStatusCode.BadRequest) }
                     catch(e:Exception) {
-                        println("request_failed type=${e.javaClass.simpleName}")
+                        val endpoint=when(action) {
+                            "preferences","stations","journeys","departures","services" -> "/api/$action"
+                            else -> "/api/unknown"
+                        }
+                        logFailure("request_failed",endpoint,e)
                         call.respond(HttpStatusCode.ServiceUnavailable)
                     }
                 }

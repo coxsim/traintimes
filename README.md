@@ -72,3 +72,16 @@ The server stores each successful operational response as a compressed Firestore
 IndexedDB keeps the latest requested boards by user and query. A previously opened board can survive a network failure while it covers the requested time. Old rows disappear as their expected departure passes. The app warns about partial data, last-known platforms and estimates. Cached data on a disconnected device cannot detect revoked account access until reconnection. Sign out to clear local records before sharing a device.
 
 Platform predictions use planned allocations only where provided. Connections use the configured minimum, defaulting to 10 minutes, which is a personal preference. Verify changes at the station. RTT access, production Google authentication and Firestore were not tested with live credentials in the build environment.
+
+## Troubleshooting journeys
+
+RTT may return local train times without an offset. GB train times use Europe/London unless the timestamp already has an explicit offset or Z. An invalid time, including a local time in a daylight-saving gap or overlap without an offset, is excluded and the board marked partial. Remaining valid times stay visible.
+
+Read recent stack traces with the following command.
+
+```sh
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="commute" AND severity>=WARNING AND jsonPayload.event:*' \
+  --project=traintimes-dev --freshness=30m --limit=20 --format='value(timestamp,jsonPayload.message)'
+```
+
+Each diagnostic includes the endpoint, exception class and JVM frames with nested causes. The logger excludes arbitrary exception messages, query parameters and raw payloads to protect credentials. A rail fetch failure can be followed by a successful response from cached data. An invalid rail time produces at most one warning per parsed batch.

@@ -5,21 +5,50 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.*
 import kotlinx.serialization.json.*
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 
+private val londonRules=ZoneId.of("Europe/London").rules
 
+// GB train times can be local even when the query metadata carries a UTC offset.
+internal fun trainMillis(value:String):Long {
+    val parsed=DateTimeFormatter.ISO_DATE_TIME.parse(value)
+    val local=LocalDateTime.from(parsed)
+    val offset=parsed.query(java.time.temporal.TemporalQueries.offset())
+        ?: londonRules.getValidOffsets(local).singleOrNull()
+        ?: throw DateTimeParseException("Ambiguous or nonexistent UK local time",value,0)
+    return local.toInstant(offset).toEpochMilli()
+}
 
-fun String.millis()=Instant.parse(this).toEpochMilli()
+// Preserve usable rows and log at most one malformed timestamp per board.
+class TrainTimes(private val endpoint:String) {
+    var incomplete=false
+        private set
+
+    fun read(data:JsonObject,field:String):Long? {
+        val value=data.str(field) ?: return null
+        return try { trainMillis(value) } catch(e:DateTimeParseException) {
+            if(!incomplete) logFailure("invalid_rail_time","$endpoint/$field",e,warning=true)
+            incomplete=true
+            null
+        }
+    }
+}
+
 fun JsonObject.station():Station {
     val code=str("shortCode") ?: (get("shortCodes") as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content ?: ""
     return Station(code,str("description") ?: code)
 }
-fun JsonObject.call(stop:Station=child("location").station()):Call {
+fun JsonObject.call(times:TrainTimes,stop:Station=child("location").station()):Call {
     val t=child("temporalData")
     val p=child("locationMetadata").child("platform")
     val a=t.child("arrival")
     val d=t.child("departure")
-    fun JsonObject.expected()=(str("realtimeActual") ?: str("realtimeForecast") ?: str("realtimeEstimate"))?.millis()
-    return Call(stop,a.str("scheduleAdvertised")?.millis(),d.str("scheduleAdvertised")?.millis(),
+    fun JsonObject.expected()=times.read(this,"realtimeActual") ?: times.read(this,"realtimeForecast")
+        ?: times.read(this,"realtimeEstimate")
+    return Call(stop,times.read(a,"scheduleAdvertised"),times.read(d,"scheduleAdvertised"),
         a.expected(),d.expected(),p.str("actual"),p.str("planned"),
         listOf(a,d).any { it.str("isCancelled")=="true" } || t.str("displayAs") in listOf("CANCELLED","DIVERTED"),
         d.str("realtimeActual")!=null)
@@ -65,7 +94,7 @@ class Rtt(private val cache:RailCache, private val base:String="https://data.rtt
             if(!response.status.isSuccess()) throw RailFailure(status,"token_exchange")
             val data=response.bodyAsText().obj()
             token=data.str("token") ?: throw RailFailure(status,"missing_token")
-            until=data.str("validUntil")?.millis() ?: throw RailFailure(status,"missing_expiry")
+            until=data.str("validUntil")?.let { Instant.parse(it).toEpochMilli() } ?: throw RailFailure(status,"missing_expiry")
         }
         token
     }
@@ -109,7 +138,8 @@ class Rtt(private val cache:RailCache, private val base:String="https://data.rtt
     }
     private fun parseService(id:String,s:Snapshot):Leg {
         val train=s.value.child("service")
-        val calls=train.rows("locations").map { it.call() }.filter { it.departure!=null || it.arrival!=null }
+        val times=TrainTimes("gb-nr/service")
+        val calls=train.rows("locations").map { it.call(times) }.filter { it.departure!=null || it.arrival!=null }
         return Leg(id,train.operator(),calls,s.stamp)
     }
     // Fixed overlapping windows let a later refresh reuse earlier results across an hour boundary.
@@ -130,6 +160,7 @@ class Rtt(private val cache:RailCache, private val base:String="https://data.rtt
 
 data class Batch(val legs:List<Leg>,val stamp:Stamp,val partial:Boolean=false,val coveredUntil:Long=Long.MAX_VALUE)
 fun pair(deps:Snapshot,arrs:Snapshot?,from:String,to:String?,filtered:Boolean=true):Batch {
+    val times=TrainTimes("gb-nr/location")
     val origin=deps.value.child("query").child("location").station().copy(code=from)
     val dest=arrs?.value?.child("query")?.child("location")?.station()?.copy(code=to!!)
     val matches=arrs?.value?.rows("services")?.associateBy { it.identity() }
@@ -138,12 +169,15 @@ fun pair(deps:Snapshot,arrs:Snapshot?,from:String,to:String?,filtered:Boolean=tr
     val legs=deps.value.rows("services").mapNotNull { row ->
         val metadata=row.child("scheduleMetadata")
         if(metadata.str("modeType") !in listOf("TRAIN",null) || metadata.str("inPassengerService")=="false") return@mapNotNull null
-        val start=row.call(origin)
+        val start=row.call(times,origin)
         if(row.child("temporalData").str("scheduledCallType")=="ADVERTISED_SET_DOWN") return@mapNotNull null
         if(start.departure==null || start.departed) return@mapNotNull null
         val id=row.identity()
-        val end=if(dest==null) row.rows("destination").firstOrNull().let { Call(it?.child("location")?.station() ?: Station("","Unknown"),it?.child("temporalData")?.str("scheduleAdvertised")?.millis()) }
-            else matches?.get(id)?.call(dest)
+        val end=if(dest==null) {
+            val last=row.rows("destination").firstOrNull()
+            Call(last?.child("location")?.station() ?: Station("","Unknown"),
+                last?.let { times.read(it.child("temporalData"),"scheduleAdvertised") })
+        } else matches?.get(id)?.call(times,dest)
         if(end==null || dest!=null && end.arrival==null) {
             if(filtered) partial=true
             return@mapNotNull null
@@ -152,5 +186,6 @@ fun pair(deps:Snapshot,arrs:Snapshot?,from:String,to:String?,filtered:Boolean=tr
             matches?.get(id)?.child("temporalData")?.str("scheduledCallType")=="ADVERTISED_PICK_UP")) return@mapNotNull null
         Leg(id,row.operator(),listOf(start,end),stamp,row.reason())
     }
-    return Batch(legs,stamp,partial,deps.value.child("query").str("timeTo")?.millis() ?: Long.MAX_VALUE)
+    val coveredUntil=times.read(deps.value.child("query"),"timeTo") ?: Long.MAX_VALUE
+    return Batch(legs,stamp,partial || times.incomplete,coveredUntil)
 }

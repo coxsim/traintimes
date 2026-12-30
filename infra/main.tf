@@ -130,7 +130,7 @@ resource "google_cloud_run_v2_service_iam_member" "web" {
 resource "google_logging_metric" "rail" {
   for_each   = toset(["rail_fetch_failed", "rail_refresh", "board stale=true", "cached=true", "request_failed"])
   name       = "commute/${replace(replace(each.value, " ", "_"), "=", "_")}"
-  filter     = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"commute\" AND textPayload:\"${each.value}\""
+  filter     = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"commute\" AND (textPayload:\"${each.value}\" OR jsonPayload.event=\"${each.value}\")"
   depends_on = [google_project_service.api]
 }
 output "url" { value = try(google_cloud_run_v2_service.app[0].uri, null) }

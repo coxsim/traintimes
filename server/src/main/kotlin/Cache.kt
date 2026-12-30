@@ -94,8 +94,7 @@ class RailCache(private val store:Store,private val clock:()->Long=::time) {
                 return@withLock Snapshot(entry.data.obj(),Stamp(entry.at,cached=true,ttl=ttl))
             val data=try { fetch() } catch(e:Exception) {
                 if(e is CancellationException) throw e
-                val reason=(e as? RailFailure)?.let { " status=${it.status} reason=${it.reason}" }.orEmpty()
-                println("rail_fetch_failed endpoint=${key.substringBefore('{')} type=${e.javaClass.simpleName}$reason")
+                logFailure("rail_fetch_failed",key.substringBefore('{'),e,warning=entry!=null)
                 if(entry==null || clock()-entry.at>=DAY) throw Unavailable(e)
                 return@withLock Snapshot(entry.data.obj(),Stamp(entry.at,clock(),true,ttl=ttl))
             }
