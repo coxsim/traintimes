@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 230">
+<defs>
+ <linearGradient id="hill" x2="1" y2=".3"><stop stop-color="#bfd9ad"/><stop offset="1" stop-color="#78b496"/></linearGradient>
+ <linearGradient id="near" x2=".3" y2="1"><stop stop-color="#509b7e"/><stop offset="1" stop-color="#16675b"/></linearGradient>
+ <linearGradient id="body" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".62" stop-color="#ebf4ea"/><stop offset="1" stop-color="#b8d6c9"/></linearGradient>
+ <g id="tree"><path d="M0 0V-55" stroke="#1d6758" stroke-width="3"/><path fill="#237664" d="M-10-16Q-15-27 0-86Q22-2-10-16"/><path fill="#175948" d="M0-86Q22-2 0-14Z"/></g>
+ <g id="grove"><use href="#tree"/><use href="#tree" transform="translate(18) scale(.77)"/><use href="#tree" transform="translate(-18) scale(.54)"/></g>
+ <pattern id="glass" width="26" height="15" patternUnits="userSpaceOnUse"><rect width="23" height="13" y="1" rx="3" fill="#123744"/><path d="M7 1h9L9 14H1Z" fill="#27525b"/></pattern>
+ <g id="coach">
+ <path fill="#263f40" d="M1 3h198v41H1z"/>
+ <rect x="3" width="194" height="40" rx="5" fill="url(#body)"/>
+ <path fill="#006454" d="M3 8H197V29H3zM3 35h194v5H3z"/>
+ <path fill="#eca443" d="M4 4H196v2H4z"/>
+ <path fill="url(#glass)" d="M26 11h148v15H26z" transform="translate(0 4) scale(1 .9)"/>
+ <g fill="#148175"><rect x="9" y="8" width="13" height="31" rx="2"/><rect x="177" y="8" width="13" height="31" rx="2"/></g>
+ <path fill="#103943" d="M12 12h7v12h-7zm168 0h7v12h-7z"/>
+ </g>
+</defs>
+<circle cx="470" cy="76" r="53" fill="#ffcc73"/>
+<path fill="#fff" opacity=".85" d="M162 53q6-9 23-9 9-20 36-11 13 3 16 13 25-2 30 7zM516 67q2-6 20-7 18-13 40 1 10 0 16 6zM302 91q5-9 19-8 14-19 30-2 19-2 25 10z"/>
+<path d="M345 40q5-2 10 3 3-7 9-7m-41 18q4-1 8 2 1-4 6-5m30-24q4-2 8 2 1-5 7-5" stroke="#327865" fill="none" stroke-width="2" stroke-linecap="round"/>
+<path fill="#afd5c3" d="M0 130Q88 59 215 102T432 94Q492 73 575 99Q664 45 720 56V230H0"/>
+<path fill="#89beac" d="M0 112Q107 73 265 127C470 180 533 66 720 82V230H0"/>
+<path fill="url(#hill)" d="M0 100Q182 78 321 141C468 201 600 71 720 98V230H0"/>
+<path fill="#e1e8ac" d="M0 127Q110 96 235 162T512 155L720 116V230H0"/>
+<path fill="#6eaf79" d="M0 160Q185 196 310 156T720 138V230H0"/>
+<path fill="#c4d887" d="M115 230Q234 151 431 180T720 159V230"/>
+<use href="#grove" transform="translate(604 143) scale(.68)"/><use href="#grove" transform="translate(243 159) scale(.45)"/>
+<path fill="#387f69" d="M0 174Q100 151 172 164L720 147V188L0 202"/>
+<g transform="translate(274 121) rotate(-2)">
+ <use href="#coach" x="246"/><use href="#coach" x="446"/>
+ <path fill="#243e3e" d="M28 35h217v9H28z"/>
+ <path fill="url(#body)" d="M1 32Q8 23 39 9 56 0 76 0H239Q243 0 243 6V40H7Q-6 39 1 32"/>
+ <path fill="#006454" d="M2 31Q34 31 62 13Q69 8 80 8H243V29H77Q53 29 38 35L9 36Z"/>
+ <path fill="#ffb438" d="M1 32Q6 26 16 22L26 27L17 38H3Q-3 37 1 32M74 4H242V6H69Z"/>
+ <path fill="#103742" d="M13 24Q35 9 57 5L66 5L46 20Q32 25 13 24"/>
+ <path fill="#326269" d="M24 21L51 7 44 15Z"/>
+ <path fill="url(#glass)" d="M104 15H233V30H104z" transform="translate(0 -4)"/>
+ <path fill="#006454" d="M14 40Q70 35 100 35H243V40Z"/>
+ <rect x="83" y="8" width="14" height="31" rx="2" fill="#148175"/><rect x="86" y="12" width="8" height="12" rx="1" fill="#103943"/>
+ <path stroke="#fff" stroke-width="2" d="M8 30h6"/>
+</g>
+<g transform="translate(0 174) rotate(-2)">
+<path fill="#244b47" d="M95 0H740V10H95z"/>
+<path stroke="#d0dbc1" stroke-width="2" d="M95 4H740"/>
+<path fill="#56887a" fill-rule="evenodd" d="M120 10H740V115H120Z M170 115V72a59 49 0 0 1 118 0v43ZM308 115V72a59 49 0 0 1 118 0v43ZM446 115V72a59 49 0 0 1 118 0v43ZM584 115V72a59 49 0 0 1 118 0v43Z"/>
+<path stroke="#386b61" stroke-width="6" d="M120 13H740"/>
+</g>
+<path fill="url(#near)" d="M0 158Q162 144 323 222T720 168V230H0"/>
+<use href="#grove" transform="translate(199 213) scale(.94)"/>
+<use href="#grove" transform="translate(687 211) scale(1.18)"/>
+<path fill="#15584b" d="M0 216Q195 156 250 230H0M481 230Q635 183 720 196V230"/>
+</svg>
