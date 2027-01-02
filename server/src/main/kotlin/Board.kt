@@ -1,5 +1,20 @@
-import kotlinx.coroutines.*
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
 
+private val london=ZoneId.of("Europe/London")
+fun tomorrowDate(now:Long)=Instant.ofEpochMilli(now).atZone(london).toLocalDate().plusDays(1)
+
+// Calendar arithmetic keeps the same UK clock time across 23- and 25-hour days.
+fun boardStart(now:Long,at:String?,offset:Int):Long {
+    require(offset in 0..10)
+    if(at==null) return now+offset*120*MIN
+    val tomorrow=tomorrowDate(now)
+    require(at.matches(Regex("${tomorrow}T([01][0-9]|2[0-3]):[0-5][0-9]")))
+    val start=tomorrow.atTime(LocalTime.parse(at.substringAfter('T'))).atZone(london).plusHours(offset*2L)
+    require(start.toLocalDate()==tomorrow)
+    return start.toInstant().toEpochMilli()
+}
 
 val demoStations=listOf(did,pad,rdg,Station("OXF","Oxford"),Station("SWI","Swindon"),
     Station("BRI","Bristol Temple Meads"),Station("BTH","Bath Spa"),Station("MAI","Maidenhead"),
@@ -64,12 +79,17 @@ class Boards(val rail:Rtt?) {
         val stamps=listOfNotNull(deps.stamp,arrivals?.stamp)+recovered.map { it.stamp }
         return Batch(matched+recovered,stamps.combined(),true)
     }
-    suspend fun board(from:String,to:String?,via:String?,min:Int,start:Long):Board {
+    suspend fun board(from:String,to:String?,via:String?,min:Int,start:Long,timetable:Boolean=false):Board {
         val end=start+120*MIN
         val batches=mutableListOf<Batch>()
         var partial=false
         suspend fun load(a:String,b:String?):List<Leg> = try {
-            batch(a,b,start).also { batches+=it }.legs
+            val batch=batch(a,b,start)
+            batches+=batch
+            if(timetable) batch.legs.map { leg ->
+                leg.copy(calls=leg.calls.map { call -> call.scheduled() },
+                    reason=if(leg.cancelled) leg.reason else "")
+            } else batch.legs
         } catch(e:Unavailable) { partial=true; emptyList() }
         val results=load(from,to).map { Journey(listOf(it)) }.toMutableList()
         if(via!=null && to!=null) results+=connections(load(from,via),load(via,to),min)

@@ -77,7 +77,8 @@ fun main() {
                                 val min=p["min"]?.toInt() ?: 10
                                 val offset=p["offset"]?.toInt() ?: 0
                                 require(min in 1..120 && offset in 0..10 && from!=to && (via==null || via!=from && via!=to))
-                                val board=boards.board(from,to,via,min,time()+offset*120*MIN)
+                                val at=p["at"]
+                                val board=boards.board(from,to,via,min,boardStart(time(),at,offset),timetable=at!=null)
                                 println("board stale=${board.stamp.failed!=null} cached=${board.stamp.cached} partial=${board.partial}")
                                 call.send(board)
                             }

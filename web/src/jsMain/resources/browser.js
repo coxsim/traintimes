@@ -38,7 +38,13 @@ function notify(message){
 const format=opts=>new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',...opts})
 const clock=format({hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 const dates=format({weekday:'long',day:'numeric',month:'long'})
+const ukDate=format({year:'numeric',month:'numeric',day:'numeric'})
+function tomorrow(){
+  const [day,month,year]=ukDate.format(Date.now()).split('/').map(Number)
+  return new Date(Date.UTC(year,month-1,day+1)).toISOString().slice(0,10)
+}
 window.bridge={
+  tomorrow,
   notify,clock:t=>clock.format(t),day:t=>dates.format(t),
   logout:async()=>{await cleanup(true);await signOut(auth);location.reload()},
   async request(url,body){

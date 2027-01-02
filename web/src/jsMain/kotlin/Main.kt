@@ -23,7 +23,11 @@ suspend inline fun <reified T> request(path:String,body:String=""):T? {
 var prefs=Prefs()
 var directory=Directory(listOf(did,pad,rdg),Stamp(0))
 var manual:Route?=null
-val route get()=manual ?: prefs.route(hm())
+var period=Period.NOW
+val timetable get()=period!=Period.NOW
+val route get()=manual ?: prefs.route(hm(),period)
+fun tomorrow():String=bridge.tomorrow()
+fun planTime()=if(period==Period.AM) prefs.morning else prefs.evening
 var direct=true
 var offset=0
 var open=""
@@ -40,14 +44,15 @@ val changes=mutableMapOf<String,String>()
 fun url():String {
     val r=route
     val via=if(direct || prefs.via.code in listOf(r.from.code,r.to?.code)) "" else "&via=${prefs.via.code}&min=${prefs.minimum}"
+    val at=if(timetable) "&at=${tomorrow()}T${planTime()}" else ""
     return (r.to?.let { "journeys?from=${r.from.code}&to=${it.code}$via" }
-        ?: "departures?from=${r.from.code}")+"&offset=$offset"
+        ?: "departures?from=${r.from.code}")+"&offset=$offset$at"
 }
 
 fun refresh(reset:Boolean=false) {
     val path=url()
     if(reset || active!=path){
-        active=path;generation++;boardState.value=null;busy=false;open="";error=false
+        retry=REFRESH;active=path;generation++;boardState.value=null;busy=false;open="";error=false
         changes.clear();extras.clear()
     }
     if(busy)return
@@ -71,7 +76,7 @@ fun refresh(reset:Boolean=false) {
         boardState.value=current
         busy=false
         val failed=current==null || current.stamp.failed!=null
-        next=now()+if(failed) retry else REFRESH
+        next=now()+if(failed) retry else if(timetable) TIMETABLE_REFRESH else REFRESH
         retry=if(failed) minOf(300000L,retry*2) else REFRESH
         render()
         if(open!="")details(open)
@@ -90,7 +95,7 @@ fun details(id:String){
     }
 }
 fun choose(r:Route?){
-    manual=r;offset=0;direct=prefs.direct;el("modal").close()
+    period=Period.NOW;manual=r;offset=0;direct=prefs.direct;el("modal").close()
     refresh(true)
 }
 fun save(p:Prefs,after:()->Unit){
@@ -105,6 +110,12 @@ fun action(cmd:String){
     val r=route
     val index=cmd.substringAfter(':',"").toIntOrNull() ?: 0
     when(cmd.substringBefore(':')){
+        "period"->{
+            period=Period.valueOf(cmd.substringAfter(':'))
+            manual=null
+            offset=0
+            refresh(true)
+        }
         "refresh"->refresh()
         "home"->choose(null)
         "swap"->r.to?.let { manual=Route(it,r.from);offset=0;refresh(true) }

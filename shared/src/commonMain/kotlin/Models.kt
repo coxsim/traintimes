@@ -3,6 +3,8 @@ import kotlinx.serialization.Serializable
 const val DAY = 86400000L
 const val MIN = 60000L
 const val REFRESH = 30000L
+const val TIMETABLE_REFRESH = 15*MIN
+enum class Period { NOW, AM, PM }
 val codePattern = Regex("[A-Z]{3}")
 @Serializable data class Station(val code:String, val name:String)
 val did = Station("DID","Didcot Parkway")
@@ -12,13 +14,16 @@ val rdg = Station("RDG","Reading")
 @Serializable data class Prefs(
     val home:Station=did, val work:Station=pad, val via:Station=rdg,
     val start:String="04:00", val back:String="12:00", val minimum:Int=10,
-    val direct:Boolean=true, val bookmarks:List<Route> = emptyList(), val theme:String="Auto"
+    val direct:Boolean=true, val bookmarks:List<Route> = emptyList(), val theme:String="Auto",
+    val morning:String="07:00", val evening:String="17:00"
 ) {
-    fun route(time:String):Route {
+    fun route(time:String,period:Period=Period.NOW):Route {
+        if(period==Period.AM) return Route(home,work)
+        if(period==Period.PM) return Route(work,home)
         val outbound = if(start<back) time>=start && time<back else time>=start || time<back
         return if(outbound) Route(home,work) else Route(work,home)
     }
-    fun valid() = minimum in 1..120 && start!=back && listOf(start,back).all {
+    fun valid() = minimum in 1..120 && start!=back && morning<"12:00" && evening>="12:00" && listOf(start,back,morning,evening).all {
         it.matches(Regex("([01][0-9]|2[0-3]):[0-5][0-9]"))
     } && bookmarks.size<=100 && bookmarks.all { it.label.length<=60 && it.from.code!=it.to?.code } &&
         home.code!=work.code && (listOf(home,work,via)+bookmarks.flatMap { listOfNotNull(it.from,it.to) }).all {
@@ -40,6 +45,7 @@ val rdg = Station("RDG","Reading")
 @Serializable data class Call(val station:Station, val arrival:Long?=null, val departure:Long?=null,
     val eta:Long?=null, val etd:Long?=null, val platform:String?=null, val planned:String?=null,
     val cancelled:Boolean=false, val departed:Boolean=false)
+fun Call.scheduled()=copy(eta=null,etd=null,platform=null,departed=false)
 @Serializable data class Leg(val id:String, val operator:String, val calls:List<Call>, val stamp:Stamp,
     val reason:String="") {
     val from get()=calls.first()

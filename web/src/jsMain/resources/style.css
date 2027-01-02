@@ -142,3 +142,14 @@ p{color:var(--muted);line-height:1.5}
 }
 @media(min-width:490px) and (max-width:720px){.hero{background-size:auto,80% auto,auto}}
 @media(max-width:370px){.grid{padding-inline:7px}.pill i{display:none}.station small{display:none}}
+.quick{display:flex;gap:10px;margin:-12px 0 26px}
+.quick button{padding:0 20px;min-height:44px;background:var(--paper);border:1px solid var(--line);border-radius:12px}
+.quick button[aria-pressed=true]{background:#006650;border-color:#006650;color:white}
+.quick button:hover{border-color:var(--accent)}
+.quick svg,.update>svg{width:17px}
+@media(max-width:720px){
+ .quick{gap:6px;margin:-7px 0 18px}
+ .quick button{flex:auto;padding:0 3px;gap:5px;font-size:12px;letter-spacing:-.3px}
+ .quick svg,.update>svg{width:16px}
+}
+@media(max-width:365px){.quick button{font-size:11px}.quick svg{display:none}}

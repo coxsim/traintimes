@@ -156,8 +156,10 @@ class Rtt(private val cache:RailCache, private val base:String="https://data.rtt
     }
     // Fixed overlapping windows let a later refresh reuse earlier results across an hour boundary.
     suspend fun line(code:String,other:String?,arrival:Boolean,hour:Long):Snapshot {
+        val tomorrow=tomorrowDate(time()).atStartOfDay(ZoneId.of("Europe/London")).toInstant().toEpochMilli()
+        val ttl=if(hour>=tomorrow) TIMETABLE_REFRESH else locationTtl
         return try {
-            query("gb-nr/location",window(code,other,arrival,hour),"services",locationTtl)
+            query("gb-nr/location",window(code,other,arrival,hour),"services",ttl)
         } catch(e:Unavailable) {
             // Older overlapping buckets are read-only. Never bill another API call to find a fallback.
             for(hours in 1..3) {

@@ -1,4 +1,6 @@
 val icons=mapOf(
+"sun" to "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
+"moon" to "M21 14A9 9 0 1 1 10 3a9 9 0 0 0 11 11Z",
 "train" to "M5 16V6Q5 3 12 3T19 6V16Q19 19 16 19H8Q5 19 5 16ZM5 11H19M8 15h1m6 0h1M9 19l-3 3m9-3 3 3M12 4v7",
 "bookmark" to "M6 4Q6 3 8 3H16Q18 3 18 5V21L12 17L6 21Z",
 "settings" to "M10 3h4l.6 2.3 2 .9L19 5.4l2 3.5-1.8 1.8v2.6l1.8 1.8-2 3.5-2.4-.8-2 .9L14 21h-4l-.6-2.3-2-.9-2.4.8-2-3.5 1.8-1.8v-2.6L3 8.9l2-3.5 2.4.8 2-.9ZM15.2 12a3.2 3.2 0 1 0-6.4 0a3.2 3.2 0 1 0 6.4 0",
@@ -18,6 +20,16 @@ fun age(stamp:Stamp):String {
     return when { m<1->"just now";m<60->"$m min ago";else->"${m/60}h ${m%60}m ago" }
 }
 fun Station.heading()="""<div class="station"><span>${name.safe()}</span><small>$code</small></div>"""
+fun periodSwitches():String {
+    fun option(value:Period,label:String,symbol:String)=
+        """<button data-act="period:$value" aria-pressed="${period==value}">${icon(symbol)}$label</button>"""
+    return """<div class="quick" role="group" aria-label="Commute time">
+        ${option(Period.NOW,"Now","clock")}
+        ${option(Period.AM,"Tomorrow AM","sun")}
+        ${option(Period.PM,"Tomorrow PM","moon")}
+    </div>"""
+}
+
 fun render(){
     if(win.denied==true)return
     val r=route
@@ -26,7 +38,9 @@ fun render(){
     val stamp=data?.stamp
     val level=stamp?.severity(now()) ?: 0
     val directOnly=r.to==null || prefs.via.code in listOf(r.from.code,r.to?.code)
-    val start=now()+offset*120*MIN
+    val start=if(timetable) data?.start ?: kotlin.js.Date.parse(tomorrow()+"T12:00:00Z").toLong()
+        else now()+offset*120*MIN
+    val commute=setOf(r.from.code,r.to?.code)==setOf(prefs.home.code,prefs.work.code)
     val focused=doc.activeElement?.dataset?.act as? String
     doc.documentElement.dataset.theme=if(prefs.theme=="Auto" && win.matchMedia("(prefers-color-scheme: dark)").matches==true) "Dark" else prefs.theme
     el("app").innerHTML="""
@@ -44,6 +58,7 @@ fun render(){
       </div>
       ${if(saved<0)tool("bookmark","bookmark","Save route or station","star") else tool("edit:$saved","bookmark","Edit bookmark","star filled")}
      </section>
+     ${if(commute) periodSwitches() else ""}
      <section class="controls">
       <h1>Departures</h1>
       ${if(directOnly)"" else """<div class="toggle">${button("direct","Direct",cls=if(direct)"selected" else "")}${button("via","Via ${prefs.via.name.safe()}",cls=if(!direct)"selected" else "")}</div>"""}
@@ -51,10 +66,11 @@ fun render(){
         busy->"Updating…"
         stamp==null->"Unavailable"
         level>0->"Cached · ${age(stamp)}"
+        timetable->"""${icon("calendar")} Timetable"""
         else->"""<i></i> Updated ${hm(stamp.at)}"""
-      }}${tool("refresh","refresh","Refresh departures",if(busy)"spin" else "")}</div>
+      }}${if(timetable && !busy && level==0 && data!=null) "" else tool("refresh","refresh","Refresh departures",if(busy)"spin" else "")}</div>
      </section>
-     ${if(offset>0)"""<div class="range">${button("earlier","Earlier trains","up")} ${hm(start)} – ${hm(start+120*MIN)}</div>""" else ""}
+     ${if(offset>0 && (!timetable || data!=null))"""<div class="range">${button("earlier","Earlier trains","up")} ${hm(start)} – ${hm(start+120*MIN)}</div>""" else ""}
      <section id="board">${when{
         data==null && busy->"""<div class="empty">Checking departures…</div>"""
         data==null || level==4->"""<div class="empty">No recent data available. ${button("refresh","Retry","refresh")}</div>"""
@@ -65,7 +81,7 @@ fun render(){
     if(focused!=null)doc.querySelector("[data-act='$focused']")?.focus(js("({preventScroll:true})"))
 }
 fun boardView(data:Board,level:Int,start:Long):String=buildString {
-    if(level>0)append("""<div role="alert" class="notice ${if(level==3)"red" else ""}">Live updates unavailable · Last data ${hm(data.stamp.at)} (${age(data.stamp)}). Times and platforms may change. ${button("refresh","Retry")}</div>""")
+    if(level>0)append("""<div role="alert" class="notice ${if(level==3)"red" else ""}">${if(timetable)"Timetable update unavailable" else "Live updates unavailable"} · Last data ${hm(data.stamp.at)} (${age(data.stamp)}). Times and platforms may change. ${button("refresh","Retry")}</div>""")
     if(data.partial)append("""<div class="notice">Partial results · Some services may be missing.</div>""")
     append("""<div class="table"><div class="grid head"><span>Departure</span><span>Arrival</span><span>Platform</span><span>Status</span></div>""")
     var count=0
@@ -75,7 +91,7 @@ fun boardView(data:Board,level:Int,start:Long):String=buildString {
         }
     }
     if(count==0)append("""<div class="empty">No ${if(level>0)"cached" else "upcoming"} departures in this window.</div>""")
-    if(offset<10)append(button("later","Later trains","down","later"))
+    if(offset<10 && (!timetable || day(start)==day(start+120*MIN)))append(button("later","Later trains","down","later"))
     append("</div>")
 }
 fun times(t:Long?,estimate:Long?,cancel:Boolean):String {
@@ -100,10 +116,11 @@ fun row(i:Int,j:Journey):String {
         j.risk->"amber" to "At risk"
         delay>0->"amber" to "+$delay min"
         stale->"amber" to "Cached"
-        a.etd==null->"neutral" to "Scheduled"
+        timetable || a.etd==null->"neutral" to "Scheduled"
         else->"green" to "On time"
     }
     val sub=when{
+        stale && timetable->"Saved · ${age(stamp!!)}"
         stale->"Last known estimate · ${age(stamp!!)}"
         route.to==null->b.station.name.safe()
         j.legs.size>1->"Change at ${first.to.station.name.safe()}"
@@ -127,11 +144,12 @@ fun row(i:Int,j:Journey):String {
 }
 fun expanded(j:Journey)=j.legs.joinToString(""){ leg->
     val extra=extras[leg.id]?.takeUnless { it.stamp.expired(now()) }
-    val all=extra?.calls ?: leg.calls
+    val all=if(timetable) extra?.calls?.map { it.scheduled() } ?: leg.calls else extra?.calls ?: leg.calls
     val start=all.indexOfFirst { it.station.code==leg.from.station.code }
     val end=all.indexOfLast { it.station.code==leg.to.station.code }
     val calls=if(start>=0 && end>start)all.subList(start,end+1) else leg.calls
     val warning=when {
+        timetable && (leg.stamp.stale(now()) || extra?.stamp?.stale(now())==true)->"Cached timetable"
         leg.stamp.stale(now()) || extra?.stamp?.stale(now())==true->"Last known estimates and platforms"
         j.risk->"Connection at risk"
         else->""

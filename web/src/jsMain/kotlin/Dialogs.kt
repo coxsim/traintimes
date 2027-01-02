@@ -26,6 +26,7 @@ fun settings(){
         ${stationField("home","Home station",prefs.home)}
         ${stationField("work","Work station",prefs.work)}
         <div class="pair">${input("start","To work from",prefs.start,"type=time")}${input("back","To home from",prefs.back,"type=time")}</div>
+        <div class="pair">${input("morning","Tomorrow AM from",prefs.morning,"type=time max=11:59")}${input("evening","Tomorrow PM from",prefs.evening,"type=time min=12:00")}</div>
         <label class="check"><input type="checkbox" id="direct" ${if(prefs.direct)"checked" else ""}>Direct only by default</label>
         ${stationField("via","Change at",prefs.via)}
         <div class="pair">${input("minimum","Connection (min)",prefs.minimum.toString(),"type=number min=1 max=120")}
@@ -35,8 +36,13 @@ fun settings(){
     """)
 }
 fun saveSettings(){
+    if(value("morning") !in "00:00".."11:59" || value("evening") !in "12:00".."23:59"){
+        toast("Choose a morning time before noon and an evening time from noon")
+        return
+    }
     val p=prefs.copy(home=station("home") ?: return,work=station("work") ?: return,via=station("via") ?: return,
         minimum=value("minimum").toIntOrNull() ?: 0,start=value("start"),back=value("back"),
+        morning=value("morning"),evening=value("evening"),
         direct=el("direct").checked as Boolean,theme=value("theme"))
     save(p){ choose(null);toast("Settings saved") }
 }

@@ -2,6 +2,12 @@
 
 Kotlin Multiplatform departure board for Didcot Parkway and London Paddington. The Kotlin/JS client uses a Ktor JVM server. The shared module contains the API types, connection and direction logic and freshness policy. The first release targets web browsers.
 
+## Plan tomorrow
+
+The commute board opens on **Now**. **Tomorrow AM** shows home to work from 07:00 and **Tomorrow PM** shows work to home from 17:00. Both show two hours of scheduled departures. Edit the two start times in Settings independently of the automatic direction cutoffs. The swap button reverses the current route. Direct and Via options work in all three views.
+
+Tomorrow means the next calendar day in Europe/London, including weekends and holidays. The app requests a dated UK start time using the optional `at=YYYY-MM-DDTHH:mm` query parameter. Timetables refresh every 15 minutes and retain announced cancellations. Scheduled times and planned platforms are shown separately from live estimates. Cached views remain subject to the 24-hour expiry.
+
 ## Run locally
 
 With JDK 21 installed, from this folder run
