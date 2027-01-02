@@ -1,0 +1,16 @@
+pluginManagement {
+    repositories {
+        google { content { includeGroup 'androidx.databinding'; includeGroupByRegex 'com[.]android(\\..*)?'; includeGroupByRegex 'com[.]google(\\..*)?' } }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google { content { includeGroupByRegex 'androidx(\\..*)?'; includeGroupByRegex 'com[.]android(\\..*)?'; includeGroupByRegex 'com[.]google[.]android(\\..*)?'; includeGroup 'com.google.firebase'; includeGroup 'com.google.testing.platform' } }
+        mavenCentral()
+    }
+}
+rootProject.name='commute-android'
+include ':app', ':shared'
+project(':shared').projectDir=file('../shared')

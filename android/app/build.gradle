@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.multiplatform'
+    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'org.jetbrains.compose'
+}
+def configured=file('google-services.json').exists()
+if (configured) apply plugin: 'com.google.gms.google-services'
+
+kotlin {
+    androidTarget { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+    sourceSets {
+        commonMain.dependencies {
+            implementation project(':shared')
+            implementation compose.material3
+            implementation 'org.jetbrains.compose.material:material-icons-core:1.7.3'
+        }
+        androidMain.dependencies {
+            implementation 'androidx.activity:activity-compose:1.10.1'
+            implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
+            implementation 'androidx.credentials:credentials:1.5.0'
+            implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+            implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+            implementation 'com.google.firebase:firebase-auth:23.2.0'
+            implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2'
+        }
+    }
+}
+android {
+    namespace 'uk.co.coxsim.traintimes'
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId = configured ? 'uk.co.coxsim.traintimes' : 'uk.co.coxsim.traintimes.demo'
+        resValue 'string','app_name', (configured ? 'Commute' : 'Commute Demo')
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'boolean','FIREBASE_READY',configured.toString()
+        if(!configured) resValue 'string','default_web_client_id','unconfigured'
+    }
+    buildFeatures { buildConfig true }
+    packaging { resources.excludes += ['META-INF/AL2.0','META-INF/LGPL2.1'] }
+}

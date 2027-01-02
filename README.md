@@ -1,6 +1,6 @@
 # Commute
 
-Kotlin Multiplatform departure board for Didcot Parkway and London Paddington. The Kotlin/JS client uses a Ktor JVM server. The shared module contains the API types, connection and direction logic and freshness policy. The first release targets web browsers.
+Kotlin Multiplatform departure board for Didcot Parkway and London Paddington. The Kotlin/JS client uses a Ktor JVM server. The shared module contains the API types, connection and direction logic and freshness policy. The [native Android app](android/README.md) uses Compose Multiplatform and the same Cloud Run API.
 
 ## Plan tomorrow
 

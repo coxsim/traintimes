@@ -4,3 +4,5 @@
 **/build
 infra
 .env*
+
+android/

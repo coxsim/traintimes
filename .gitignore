@@ -5,3 +5,9 @@ build/
 .terraform/
 *.tfstate*
 *.tfvars
+
+local.properties
+google-services.json
+*.jks
+*.keystore
+.idea/
